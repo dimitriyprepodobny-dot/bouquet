@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="description" content="Живой букет гипсофилы из тысяч движущихся символов.">
+<title>Букет гипсофилов</title>
+<style>
+:root {color-scheme:dark;--bg:#000;--ink:#d7ebff}
+* {box-sizing:border-box}
+html, body {margin:0;min-height:100%;background:var(--bg)}
+body {color:var(--ink);font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow:hidden}
+.experience {min-height:100vh;min-height:100svh;display:grid;place-items:center;position:relative;padding:12px}
+.stage {position:relative;z-index:1;width:min(96vw,670px,calc((100svh - 24px)*.85));aspect-ratio:900/1060;overflow:hidden;visibility:hidden}
+.stage.revealed {visibility:visible}
+canvas {width:100%;height:100%;display:block}
+button {position:absolute;z-index:2;top:50%;left:50%;transform:translate(-50%,-50%);border:1px solid #86b5df;border-radius:999px;background:#0a121c;color:#d7ebff;font:500 1rem/1.15 system-ui,-apple-system,sans-serif;padding:15px 29px;min-height:48px;cursor:pointer;letter-spacing:.015em;touch-action:manipulation;transition:background .2s,border-color .2s;white-space:nowrap}
+button:hover {background:#14263a;border-color:#c8e7ff}
+button:focus-visible {outline:2px solid #a9d6ff;outline-offset:4px}
+[hidden] {display:none!important}
+@media(prefers-reduced-motion:reduce){button{transition:none}}
+
+.sparkles {position:absolute;inset:0;overflow:hidden;pointer-events:none;visibility:hidden;isolation:isolate}
+.sparkles.revealed {visibility:visible}
+.sparkle {position:absolute;width:var(--size);height:var(--size);border-radius:50%;background:#d7edff;box-shadow:0 0 5px 1px #86bbf77b;opacity:0;animation:sparkle-twinkle var(--speed) ease-in-out var(--delay) infinite;will-change:opacity,transform}
+.sparkle.cross {background:#e4f3ff;box-shadow:0 0 8px 1px #95c7ffb3}
+.sparkle.cross::before,.sparkle.cross::after {content:"";position:absolute;left:50%;top:50%;width:1px;height:calc(var(--size)*4);background:linear-gradient(transparent,#d8edff,transparent);transform:translate(-50%,-50%);border-radius:50%}
+.sparkle.cross::after {transform:translate(-50%,-50%) rotate(90deg)}
+@keyframes sparkle-twinkle {0%,100% {opacity:.15;transform:scale(.65) translateY(2px)} 42% {opacity:var(--light);transform:scale(1.08) translateY(-2px)} 68% {opacity:calc(var(--light)*.3);transform:scale(.83) translateY(-4px)}}
+@media(prefers-reduced-motion:reduce) {.sparkle {animation:none;opacity:calc(var(--light)*.55)}}
+
+</style>
+</head>
+<body>
+<main class="experience">
+  <div class="sparkles" id="sparkles" aria-hidden="true"></div>
+  <div class="stage" id="stage" aria-hidden="true">
+    <canvas id="bouquet" role="img" aria-label="Букет голубых гипсофил, полностью состоящий из букв и цифр"></canvas>
+  </div>
+  <button id="open" type="button">Открой</button>
+</main>
+<script>
+(() => {
+"use strict";
+const W=900,H=1060;
+function seeded(seed){let a=seed>>>0;return()=>{a=(a*1664525+1013904223)>>>0;return a/4294967296;}}
+const rng=seeded(91826), range=(a,b)=>a+(b-a)*rng(), pick=a=>a[Math.floor(rng()*a.length)];
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const smooth=(a,b,x)=>{const q=clamp((x-a)/(b-a));return q*q*(3-2*q);};
+const art=document.createElement("canvas");art.width=W;art.height=H;
+const a=art.getContext("2d",{willReadFrequently:true});
+a.fillStyle="#000";a.fillRect(0,0,W,H);a.lineCap="round";a.lineJoin="round";
+const stems=[],buds=[],flowers=[];
+const point=(x,y)=>({x,y});
+function curve(p0,p1,p2,p3,t){const s=1-t;return point(s*s*s*p0.x+3*s*s*t*p1.x+3*s*t*t*p2.x+t*t*t*p3.x,s*s*s*p0.y+3*s*s*t*p1.y+3*s*t*t*p2.y+t*t*t*p3.y);}
+function branch(p0,p3,w,depth,bend=1){
+  const vx=p3.x-p0.x,vy=p3.y-p0.y;
+  const p1=point(p0.x+vx*.25+range(-14,14)*bend,p0.y+vy*.32),p2=point(p0.x+vx*.64+range(-12,12)*bend,p0.y+vy*.72);
+  stems.push({p0,p1,p2,p3,w,depth});return {p0,p1,p2,p3};
+}
+const anchors=[[213,252],[314,172],[407,107],[505,132],[603,167],[687,247],[756,315],[131,331],[234,339],[335,259],[451,206],[542,260],[650,319],[750,392],[170,431],[264,413],[373,352],[477,330],[581,393],[677,442],[221,505],[323,518],[415,453],[520,475],[612,496],[369,567],[486,567],[95,371],[805,346],[555,102],[308,124],[463,270],[394,409],[291,300],[622,240]];
+const pale=[[174,215,255],[190,223,255],[142,197,245],[201,234,255],[152,208,253],[175,218,247]];
+const blue=[[96,166,244],[116,183,255],[84,145,225],[139,198,253],[102,163,237]];
+for(let i=0;i<anchors.length;i++){
+  const [ax,ay]=anchors[i],x=ax+range(-11,11),y=ay+range(-10,10),depth=range(.43,1);
+  const end=point(x,y+range(14,32)),base=point(448+range(-22,22),811+range(-10,12));
+  branch(point(base.x+range(-58,53),1000+range(-22,17)),base,range(2,4.5),depth*.8,.4);
+  const main=branch(base,end,range(1.6,3.3),depth,2),count=Math.floor(range(6,10));
+  for(let j=0;j<count;j++){
+    const p=curve(main.p0,main.p1,main.p2,main.p3,range(.74,.98)),angle=(j/count)*Math.PI*2+range(-.3,.3),rr=range(31,72);
+    const e=point(x+Math.cos(angle)*rr,y+Math.sin(angle)*rr*.7+range(-8,9)),b=branch(p,e,range(.8,1.9),depth,.5);
+    const forks=rng()<.6?3:2;
+    for(let k=0;k<forks;k++){
+      const s=curve(b.p0,b.p1,b.p2,b.p3,range(.6,.89)),ang=angle+(k-(forks-1)/2)*range(.53,1.02)+range(-.3,.3),len=range(11,27),term=point(e.x+Math.cos(ang)*len,e.y+Math.sin(ang)*len);
+      branch(s,term,range(.65,1.4),depth,.23);
+      const fc=rng()<.62?2:1;
+      for(let f=0;f<fc;f++){
+        const phi=range(0,Math.PI*2),r=f===0?0:range(5,13),p=point(term.x+Math.cos(phi)*r,term.y+Math.sin(phi)*r);
+        flowers.push({x:p.x,y:p.y,r:range(6.5,10.8)*(.74+depth*.35),c:rng()<(i%4===1?.62:.22)?pick(blue):pick(pale),depth,angle:range(0,6.28),kind:rng()});
+        if(f)branch(term,p,.65,depth*.85,.1);
+      }
+      if(rng()<.45)buds.push({x:e.x+range(-10,10),y:e.y+range(-12,9),r:range(2.6,4.7),depth});
+    }
+  }
+}
+stems.sort((x,y)=>x.depth-y.depth);
+for(const s of stems){
+  const g=s.depth;
+  a.beginPath();a.moveTo(s.p0.x,s.p0.y);a.bezierCurveTo(s.p1.x,s.p1.y,s.p2.x,s.p2.y,s.p3.x,s.p3.y);
+  a.strokeStyle="rgb("+[Math.round(39+36*g),Math.round(70+76*g),Math.round(42+47*g)].join(",")+")";a.lineWidth=s.w*(1+.3*g);a.stroke();
+  if(s.w>2.3){a.strokeStyle="rgba(154,187,122,"+(.19*g)+")";a.lineWidth=.65;a.stroke();}
+}
+for(let i=0;i<28;i++){
+  const yy=range(610,952),t=(yy-610)/342,xx=448+range(-1,1)*(84*(1-t)+28);
+  const sign=rng()>.5?1:-1,len=range(12,37);
+  a.beginPath();a.moveTo(xx,yy);a.quadraticCurveTo(xx+sign*len*.27,yy-len*.87,xx+sign*len,yy-len*.55);a.quadraticCurveTo(xx+sign*len*.54,yy-len*.16,xx,yy);
+  a.fillStyle="rgba(100,151,93,"+range(.3,.69)+")";a.fill();
+}
+for(const b of buds){
+  const g=b.depth;a.fillStyle="rgb("+[Math.round(100+62*g),Math.round(135+55*g),Math.round(97+45*g)].join(",")+")";
+  a.beginPath();a.ellipse(b.x,b.y,b.r*.72,b.r,0,0,6.283);a.fill();
+  a.fillStyle="rgba(169,216,255,"+(.3+.45*g)+")";a.beginPath();a.ellipse(b.x-.4,b.y-1,b.r*.62,b.r*.51,0,0,6.283);a.fill();
+}
+flowers.sort((x,y)=>x.depth-y.depth);
+for(const f of flowers){
+  const d=f.depth,r=f.r,c=f.c,light=.64+.36*d;
+  const col=(mult,off=0)=>"rgb("+c.map(v=>Math.round(clamp((v*light*mult+off)/255)*255)).join(",")+")";
+  a.fillStyle=col(.65);a.beginPath();a.arc(f.x,f.y,r*.88,0,6.283);a.fill();
+  const n=f.kind<.11?3:(f.kind>.76?6:5);
+  for(let k=0;k<n;k++){
+    const theta=f.angle+k*6.283/n,px=f.x+Math.cos(theta)*r*.50,py=f.y+Math.sin(theta)*r*.47;
+    const grad=a.createRadialGradient(px-r*.13,py-r*.22,r*.02,px,py,r*.67);
+    grad.addColorStop(0,col(1.09,10));grad.addColorStop(.55,col(1));grad.addColorStop(1,col(.61));
+    a.fillStyle=grad;a.beginPath();a.ellipse(px,py,r*.53,r*.38,theta,0,6.283);a.fill();
+  }
+  a.fillStyle=f.kind>.5?col(.89,12):"rgba(183,221,255,"+(.38+.34*d)+")";a.beginPath();a.arc(f.x+.3,f.y+.2,r*.2,0,6.283);a.fill();
+  if(d>.84&&f.kind>.35){a.fillStyle="rgba(220,241,255,.85)";a.beginPath();a.arc(f.x-r*.31,f.y-r*.27,r*.13,0,6.283);a.fill();}
+}
+a.save();a.translate(448,810);a.rotate(-.055);
+const band=a.createLinearGradient(-31,-7,32,10);band.addColorStop(0,"#386b9e");band.addColorStop(.48,"#93c6ed");band.addColorStop(1,"#325a88");
+a.fillStyle=band;a.fillRect(-31,-8,62,17);
+a.beginPath();a.moveTo(-2,-1);a.bezierCurveTo(-33,-35,-76,-29,-67,-8);a.bezierCurveTo(-54,15,-21,9,-2,-1);a.fillStyle="#729ed0";a.fill();
+a.beginPath();a.moveTo(5,-1);a.bezierCurveTo(34,-31,74,-18,65,1);a.bezierCurveTo(53,21,23,13,5,-1);a.fillStyle="#9bc9f1";a.fill();
+a.beginPath();a.moveTo(-5,3);a.bezierCurveTo(-12,46,-29,61,-48,93);a.lineTo(-30,83);a.lineTo(-20,99);a.bezierCurveTo(-3,75,11,38,7,6);a.fillStyle="#568dc0";a.fill();
+a.beginPath();a.moveTo(6,5);a.bezierCurveTo(19,32,44,54,39,86);a.lineTo(32,75);a.lineTo(19,86);a.bezierCurveTo(23,55,10,35,0,6);a.fillStyle="#78aede";a.fill();
+a.fillStyle="#b6deff";a.beginPath();a.ellipse(0,0,10,8,.2,0,6.283);a.fill();a.restore();
+const stage=document.getElementById("stage"),cv=document.getElementById("bouquet"),ctx=cv.getContext("2d");
+const startBtn=document.getElementById("open"),sparkles=document.getElementById("sparkles");
+const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const glyphs="ABCDEFGHJKLMNPQRSTUVXYZ234567890abcdefhknopqrstwxyz@#%+=:;·",dark=".,:;·+il1",middle="acdefhkmnorstuvxy023456789+=:";
+let cols=0,rows=0,field=null,noise=null,rowStream=null,rowVel=null,ww=0,hh=0,dpr=1;
+let mode="idle",started=0,last=0,raf=0;
+function resize(){
+  const rect=stage.getBoundingClientRect();
+  if(rect.width<1||rect.height<1)return;
+  ww=rect.width;hh=rect.height;dpr=Math.min(3,devicePixelRatio||1);cv.width=Math.round(ww*dpr);cv.height=Math.round(hh*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  cols=ww<420?94:132;rows=Math.round(cols*H/W*.64);
+  const small=document.createElement("canvas");small.width=cols;small.height=rows;
+  const c=small.getContext("2d",{willReadFrequently:true});c.imageSmoothingEnabled=true;c.imageSmoothingQuality="high";c.drawImage(art,0,0,cols,rows);
+  field=c.getImageData(0,0,cols,rows).data;
+  const r=seeded(57104+cols);noise=Float32Array.from({length:cols*rows},()=>r());
+  rowStream=Array.from({length:rows},()=>Uint16Array.from({length:1024},()=>Math.floor(r()*65535)));
+  rowVel=Array.from({length:rows},()=> (9+r()*19)*(r()>.46?1:-1));
+  draw(performance.now(),true);
+}
+function renderCell(x,y,t,progress,opacity,sway,rowShift){
+  // The visible canvas receives ONLY glyphs, never the source artwork.
+  const h=y/(rows-1),sx=x-sway,ix=Math.floor(sx),f=sx-ix;
+  if(ix<0||ix+1>=cols)return;
+  const i=(y*cols+ix)*4,j=i+4;
+  let rr=field[i]*(1-f)+field[j]*f,gg=field[i+1]*(1-f)+field[j+1]*f,bb=field[i+2]*(1-f)+field[j+2]*f;
+  let lum=.24*rr+.68*gg+.08*bb;
+  if(lum<7)return;
+  const key=y*cols+x,begin=(1-h)*.62+noise[key]*.14;
+  const reveal=smooth(begin,begin+.19,progress);
+  if(reveal<=.015)return;
+  const glow=1.35+1.3*Math.exp(-lum/92);
+  const id=rowStream[y][(x+rowShift+1048576)%1024],set=lum<15?dark:lum<38?middle:glyphs;
+  const gain=(.98+(id%13)*.013)*glow*reveal;
+  ctx.fillStyle="rgb("+[rr,gg,bb].map(v=>Math.round(clamp(v*gain/255)*255)).join(",")+")";
+  ctx.fillText(set[id%set.length],(x+.5)*ww/cols,(y+.5)*hh/rows);
+}
+function draw(now,force=false){
+  if(!field||mode==="idle")return;
+  if(!force&&now-last<1000/30)return;
+  last=now;
+  const rel=(now-started)/1000;
+  const t=reduced?0:Math.max(0,rel),progress=reduced?1:clamp(t/3.3),opacity=1;
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,ww,hh);
+  ctx.font="600 "+(hh/rows*1.13)+"px 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace";
+  ctx.textAlign="center";ctx.textBaseline="middle";
+  for(let y=0;y<rows;y++){
+    const sway=(1-y/(rows-1))**1.7*(Math.sin(t*.79)*1.2+Math.sin(t*.35+.7)*.6),rowShift=Math.floor(t*rowVel[y])+y*17;
+    for(let x=0;x<cols;x++)renderCell(x,y,t,progress,opacity,sway,rowShift);
+  }
+  if(mode==="playing"&&progress>=1)mode="open";
+}
+function tick(now){if(mode==="idle")return;draw(now);if(!reduced)raf=requestAnimationFrame(tick);}
+function makeSparkles(){
+  const bounds=sparkles.getBoundingClientRect(), flower=stage.getBoundingClientRect();
+  const random=seeded(20897),fragment=document.createDocumentFragment();
+  const count=bounds.width<600?36:64;
+  let placed=0;
+  for(let attempt=0;attempt<900&&placed<count;attempt++){
+    const x=.035+random()*.93,y=.035+random()*.93;
+    const fx=(bounds.left+x*bounds.width-flower.left)/flower.width,fy=(bounds.top+y*bounds.height-flower.top)/flower.height;
+    // Keep the brightest stars separate from the flower silhouette.
+    const half=fy<.54?.44:Math.max(.09,.44-(fy-.54)*1.05);
+    if(fy>.045&&fy<.96&&Math.abs(fx-.5)<half+.035)continue;
+    const star=document.createElement("span"),cross=random()<.19;
+    star.className=cross?"sparkle cross":"sparkle";
+    star.style.left=(x*100).toFixed(2)+"%";star.style.top=(y*100).toFixed(2)+"%";
+    star.style.setProperty("--size",(cross?2.1+random()*.9:1.2+random()*1.9).toFixed(1)+"px");
+    star.style.setProperty("--speed",(3.7+random()*4.1).toFixed(2)+"s");
+    star.style.setProperty("--delay",(random()*2.7).toFixed(2)+"s");
+    star.style.setProperty("--light",(cross?.78+random()*.22:.35+random()*.52).toFixed(2));
+    fragment.appendChild(star);placed++;
+  }
+  sparkles.replaceChildren(fragment);
+}
+function start(){makeSparkles();sparkles.classList.add("revealed");mode="playing";started=performance.now();startBtn.hidden=true;stage.classList.add("revealed");stage.removeAttribute("aria-hidden");draw(started,true);if(!reduced)raf=requestAnimationFrame(tick);}
+startBtn.addEventListener("click",start,{once:true});
+let pending=0;const ro=new ResizeObserver(()=>{cancelAnimationFrame(pending);pending=requestAnimationFrame(()=>{resize();if(mode!=="idle")makeSparkles();});});ro.observe(stage);
+document.addEventListener("visibilitychange",()=>{if(document.hidden){cancelAnimationFrame(raf);}else if(mode!=="idle"&&!reduced){last=0;raf=requestAnimationFrame(tick);}});
+resize();
+})();
+
+</script>
+</body>
+</html>
